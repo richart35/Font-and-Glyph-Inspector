@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Glyph & Metrics Inspector</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- OpenType.js for parsing TTF/OTF/WOFF fonts and extracting exact glyph outlines & metrics -->
+  <script src="https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/dist/opentype.min.js"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    /* Minimalist monochrome Swiss-grid styling */
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* Custom thin scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(128, 128, 128, 0.3);
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(128, 128, 128, 0.5);
+    }
+
+    /* Square grid layout with 1px hairline borders */
+    .glyph-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    }
+
+    .glyph-cell {
+      aspect-ratio: 1 / 1;
+      position: relative;
+      transition: background-color 0.12s ease;
+    }
+
+    /* Drag & drop overlay animation */
+    #drop-overlay {
+      transition: opacity 0.15s ease;
+    }
+  </style>
+</head>
+<body class="bg-white text-black dark:bg-[#0a0a0a] dark:text-white min-h-screen flex flex-col selection:bg-black selection:text-white dark:selection:bg-white dark:selection:text-black">
+
+  <!-- Drag & Drop Full-Window Overlay -->
+  <div id="drop-overlay" class="fixed inset-0 z-50 hidden items-center justify-center bg-white/90 dark:bg-black/90 backdrop-blur-sm border-4 border-dashed border-black dark:border-white pointer-events-none">
+    <div class="text-center p-8">
+      <div class="text-2xl font-semibold tracking-tight mb-2">Drop Font File to Inspect</div>
+      <div class="text-sm font-mono text-neutral-500 dark:text-neutral-400">Supports .TTF, .OTF, .WOFF</div>
+    </div>
+  </div>
+
+  <!-- Top Toolbar -->
+  <header class="sticky top-0 z-30 bg-white/95 dark:bg-[#0a0a0a]/95 backdrop-blur border-b border-neutral-200 dark:border-neutral-800">
+    <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <!-- Brand & Active Font Info -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-7 h-7 bg-black dark:bg-white text-white dark:text-black flex items-center justify-center font-mono text-sm font-bold shrink-0">
+          Aa
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 id="font-title" class="text-sm font-semibold tracking-tight truncate">Loading font...</h1>
+            <span id="glyph-count-badge" class="font-mono text-[11px] px-1.5 py-0.5 border border-neutral-200 dark:border-neutral-800 text-neutral-500 dark:text-neutral-400 shrink-0">0 glyphs</span>
+          </div>
+          <p id="font-subtitle" class="text-[11px] font-mono text-neutral-500 dark:text-neutral-400 truncate">UPM: — | Asc: — | Desc: —</p>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Sans / Serif Switcher -->
+        <div class="flex items-center border border-neutral-200 dark:border-neutral-800 p-0.5 bg-neutral-50 dark:bg-neutral-900">
+          <button id="btn-sans" onclick="loadDefaultFont('sans')" class="px-2.5 py-1 text-xs font-medium transition-colors bg-black text-white dark:bg-white dark:text-black">
+            Sans
+          </button>
+          <button id="btn-serif" onclick="loadDefaultFont('serif')" class="px-2.5 py-1 text-xs font-medium transition-colors text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white">
+            Serif
+          </button>
+        </div>
+
+        <!-- Character Set Filter -->
+        <select id="charset-filter" onchange="applyFilters()" class="h-8 px-2.5 text-xs font-medium bg-white dark:bg-[#0a0a0a] border border-neutral-200 dark:border-neutral-800 focus:outline-none focus:border-black dark:focus:border-white cursor-pointer">
+          <option value="all">All Glyphs</option>
+          <option value="basic-latin">Basic Latin (U+0020–007F)</option>
+          <option value="latin-ext">Latin Extended (U+0080–024F)</option>
+          <option value="latin-pro">Latin Pro (Ext + Add)</option>
+          <option value="cyrillic">Cyrillic (U+0400–04FF)</option>
+          <option value="greek">Greek (U+0370–03FF)</option>
+          <option value="numbers">Numbers & Currency</option>
+          <option value="punctuation">Punctuation & Symbols</option>
+        </select>
+
+        <!-- Search Input -->
+        <div class="relative">
+          <input id="search-input" type="text" oninput="applyFilters()" placeholder="Search U+0041, A, name..." class="h-8 w-40 sm:w-48 px-2.5 text-xs font-mono bg-white dark:bg-[#0a0a0a] border border-neutral-200 dark:border-neutral-800 focus:outline-none focus:border-black dark:focus:border-white placeholder:text-neutral-400" />
+        </div>
+
+        <!-- Grid Metric Lines Toggle -->
+        <button id="btn-grid-metrics" onclick="toggleGridMetrics()" title="Toggle Metric Lines in Grid" class="h-8 px-2.5 text-xs font-medium border border-neutral-200 dark:border-neutral-800 flex items-center gap-1.5 bg-black text-white dark:bg-white dark:text-black">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" />
+          </svg>
+          <span class="hidden sm:inline">Guides</span>
+        </button>
+
+        <!-- Upload Font Button -->
+        <label class="h-8 px-3 text-xs font-medium border border-black dark:border-white bg-white dark:bg-[#0a0a0a] hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition-colors cursor-pointer flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          <span>Drop / Open Font</span>
+          <input id="font-file-input" type="file" accept=".ttf,.otf,.woff" class="hidden" onchange="handleFileSelect(event)" />
+        </label>
+
+        <!-- Light / Dark Mode Switcher -->
+        <button id="btn-theme" onclick="toggleTheme()" title="Toggle Light/Dark Mode" class="h-8 w-8 border border-neutral-200 dark:border-neutral-800 flex items-center justify-center hover:border-black dark:hover:border-white transition-colors">
+          <svg id="icon-sun" class="w-4 h-4 hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="5" /><line x1="12" y1="1" x2="12" y2="3" /><line x1="12" y1="21" x2="12" y2="23" /><line x1="4.22" y1="4.22" x2="5.64" y2="5.64" /><line x1="18.36" y1="18.36" x2="19.78" y2="19.78" /><line x1="1" y1="12" x2="3" y2="12" /><line x1="21" y1="12" x2="23" y2="12" /><line x1="4.22" y1="19.78" x2="5.64" y2="18.36" /><line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+          </svg>
+          <svg id="icon-moon" class="w-4 h-4 block dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Status / Error Banner (if needed) -->
+  <div id="status-banner" class="hidden px-4 py-2 text-xs font-mono bg-neutral-100 dark:bg-neutral-900 border-b border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300"></div>
+
+  <!-- Font Overview Section (~Half Viewport) -->
+  <section id="font-overview" class="min-h-[45vh] border-b border-neutral-200 dark:border-neutral-800 bg-neutral-50/40 dark:bg-[#0d0d0d] flex flex-col justify-between p-6 sm:p-8">
+    <div class="max-w-7xl w-full mx-auto space-y-6">
+      <!-- Top Row: Title & Metadata -->
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-neutral-200 dark:border-neutral-800 pb-5">
+        <div>
+          <div class="text-[11px] font-mono uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1">Active Typeface</div>
+          <h2 id="overview-font-name" class="text-2xl sm:text-4xl font-semibold tracking-tight">Loading...</h2>
+          <p id="overview-font-meta" class="text-xs font-mono text-neutral-500 dark:text-neutral-400 mt-1.5">—</p>
+        </div>
+        <div class="flex flex-wrap gap-2 text-xs font-mono">
+          <span id="overview-version" class="px-2.5 py-1 border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#0a0a0a]">v—</span>
+          <span id="overview-upm" class="px-2.5 py-1 border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#0a0a0a]">UPM: —</span>
+        </div>
+      </div>
+
+      <!-- Middle Row: Key Numbers & Metrics -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-px bg-neutral-200 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800">
+        <div class="bg-white dark:bg-[#0a0a0a] p-3.5">
+          <div class="text-[10px] font-mono uppercase text-neutral-500">Total Glyphs</div>
+          <div id="overview-glyphs" class="text-xl font-mono font-semibold mt-1">—</div>
+        </div>
+        <div class="bg-white dark:bg-[#0a0a0a] p-3.5">
+          <div class="text-[10px] font-mono uppercase text-neutral-500">Scripts / Langs</div>
+          <div id="overview-langs-count" class="text-xl font-mono font-semibold mt-1">—</div>
+        </div>
+        <div class="bg-white dark:bg-[#0a0a0a] p-3.5">
+          <div class="text-[10px] font-mono uppercase text-purple-600 dark:text-purple-400">Ascender</div>
+          <div id="overview-asc" class="text-xl font-mono font-semibold mt-1">—</div>
+        </div>
+        <div class="bg-white dark:bg-[#0a0a0a] p-3.5">
+          <div class="text-[10px] font-mono uppercase text-blue-600 dark:text-blue-400">Cap Height</div>
+          <div id="overview-cap" class="text-xl font-mono font-semibold mt-1">—</div>
+        </div>
+        <div class="bg-white dark:bg-[#0a0a0a] p-3.5">
+          <div class="text-[10px] font-mono uppercase text-blue-600 dark:text-blue-400">x-Height</div>
+          <div id="overview-xh" class="text-xl font-mono font-semibold mt-1">—</div>
+        </div>
+        <div class="bg-white dark:bg-[#0a0a0a] p-3.5">
+          <div class="text-[10px] font-mono uppercase text-purple-600 dark:text-purple-400">Descender</div>
+          <div id="overview-desc" class="text-xl font-mono font-semibold mt-1">—</div>
+        </div>
+      </div>
+
+      <!-- Bottom Row: Supported Languages / Scripts -->
+      <div>
+        <div class="text-[11px] font-mono uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-2">Supported Scripts &amp; Character Sets</div>
+        <div id="overview-scripts-list" class="flex flex-wrap gap-1.5">
+          <!-- Script badges injected here -->
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Square Grid Glyph Map -->
+  <main class="flex-1 relative">
+    <div id="glyph-grid" class="glyph-grid border-l border-neutral-200 dark:border-neutral-800">
+      <!-- Glyph cells injected here -->
+    </div>
+
+    <!-- Empty State -->
+    <div id="empty-state" class="hidden py-24 text-center">
+      <p class="text-sm font-medium text-neutral-500 dark:text-neutral-400">No glyphs match the current filter.</p>
+    </div>
+  </main>
+
+  <!-- Full-Window Glyph Inspector Modal -->
+  <div id="inspector-modal" class="fixed inset-0 z-40 hidden bg-white dark:bg-[#0a0a0a] flex flex-col">
+    <!-- Modal Header -->
+    <div class="flex items-center justify-between px-4 py-3 border-b border-neutral-200 dark:border-neutral-800">
+      <div class="flex items-center gap-3">
+        <span id="modal-unicode" class="font-mono text-xs px-2 py-0.5 bg-black text-white dark:bg-white dark:text-black font-semibold">U+0041</span>
+        <h2 id="modal-glyph-name" class="text-sm font-semibold font-mono">A</h2>
+        <span id="modal-glyph-index" class="text-xs font-mono text-neutral-500 dark:text-neutral-400">#36</span>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="navigateModal(-1)" title="Previous Glyph (Left Arrow)" class="h-8 px-2.5 border border-neutral-200 dark:border-neutral-800 hover:border-black dark:hover:border-white text-xs font-mono flex items-center gap-1">
+          ← Prev
+        </button>
+        <button onclick="navigateModal(1)" title="Next Glyph (Right Arrow)" class="h-8 px-2.5 border border-neutral-200 dark:border-neutral-800 hover:border-black dark:hover:border-white text-xs font-mono flex items-center gap-1">
+          Next →
+        </button>
+        <button onclick="closeModal()" title="Close (Esc)" class="h-8 w-8 border border-neutral-200 dark:border-neutral-800 hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black flex items-center justify-center text-sm font-mono ml-2">
+          ✕
+        </button>
+      </div>
+    </div>
+
+    <!-- Modal Body: Canvas + Metrics Panel -->
+    <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+      <!-- Interactive Glyph & Metrics Canvas -->
+      <div class="flex-1 relative bg-neutral-50/50 dark:bg-[#050505] flex items-center justify-center overflow-hidden min-h-[320px]">
+        <canvas id="inspector-canvas" class="w-full h-full block"></canvas>
+        <!-- Legend -->
+        <div class="absolute bottom-3 left-3 flex flex-wrap gap-3 text-[10px] font-mono bg-white/90 dark:bg-black/90 px-2.5 py-1.5 border border-neutral-200 dark:border-neutral-800">
+          <span class="flex items-center gap-1"><span class="w-2.5 h-0.5 bg-red-500 inline-block"></span> Baseline (0)</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-0.5 bg-blue-500 inline-block"></span> x-Height / Cap</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-0.5 bg-purple-500 inline-block"></span> Asc / Desc</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-0.5 bg-emerald-500 inline-block"></span> LSB / RSB / Adv</span>
+        </div>
+      </div>
+
+      <!-- Metrics & Bearings Control Panel -->
+      <aside class="w-full lg:w-80 border-t lg:border-t-0 lg:border-l border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#0a0a0a] overflow-y-auto p-4 space-y-5 shrink-0">
+        <!-- Bearings & Dimensions -->
+        <div>
+          <h3 class="text-[11px] font-mono uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-2.5">Metrics & Bearings</h3>
+          <div class="grid grid-cols-2 gap-px bg-neutral-200 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800">
+            <div class="bg-white dark:bg-[#0a0a0a] p-2.5">
+              <div class="text-[10px] font-mono text-neutral-500">Advance Width</div>
+              <div id="metric-adv" class="text-sm font-mono font-semibold mt-0.5">—</div>
+            </div>
+            <div class="bg-white dark:bg-[#0a0a0a] p-2.5">
+              <div class="text-[10px] font-mono text-neutral-500">Units Per Em</div>
+              <div id="metric-upm" class="text-sm font-mono font-semibold mt-0.5">—</div>
+            </div>
+            <div class="bg-white dark:bg-[#0a0a0a] p-2.5">
+              <div class="text-[10px] font-mono text-emerald-600 dark:text-emerald-400">LSB (x1)</div>
+              <div id="metric-lsb" class="text-sm font-mono font-semibold mt-0.5">—</div>
+            </div>
+            <div class="bg-white dark:bg-[#0a0a0a] p-2.5">
+              <div class="text-[10px] font-mono text-emerald-600 dark:text-emerald-400">RSB (Adv - x2)</div>
+              <div id="metric-rsb" class="text-sm font-mono font-semibold mt-0.5">—</div>
+            </div>
+            <div class="bg-white dark:bg-[#0a0a0a] p-2.5 col-span-2">
+              <div class="text-[10px] font-mono text-neutral-500">Bounding Box (x1, y1, x2, y2)</div>
+              <div id="metric-bbox" class="text-xs font-mono font-medium mt-0.5">—</div>
+            </div>
+          </div>
+        </div>
+    <!-- Modal Body: Canvas + Bottom Basic Info Panel -->
+    <div class="flex-1 flex flex-col overflow-hidden">
+      <!-- Interactive Glyph & Metrics Canvas -->
+      <div class="flex-1 relative bg-neutral-50/50 dark:bg-[#050505] flex items-center justify-center overflow-hidden min-h-[280px]">
+        <canvas id="inspector-canvas" class="w-full h-full block"></canvas>
+        <!-- Legend -->
+        <div class="absolute bottom-3 left-3 flex flex-wrap gap-3 text-[10px] font-mono bg-white/90 dark:bg-black/90 px-2.5 py-1.5 border border-neutral-200 dark:border-neutral-800">
+          <span class="flex items-center gap-1"><span class="w-2.5 h-0.5 bg-red-500 inline-block"></span> Baseline (0)</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-0.5 bg-blue-500 inline-block"></span> x-Height / Cap</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-0.5 bg-purple-500 inline-block"></span> Asc / Desc</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-0.5 bg-emerald-500 inline-block"></span> LSB / RSB / Adv</span>
+        </div>
+      </div>
+
+      <!-- Basic Glyph Information Underneath -->
+      <div class="border-t border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#0a0a0a] p-4 shrink-0">
+        <div class="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <!-- Metrics & Bearings -->
+          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-px bg-neutral-200 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-800 flex-1">
+            <div class="bg-white dark:bg-[#0a0a0a] p-2.5">
+              <div class="text-[10px] font-mono text-neutral-500">Advance Width</div>
+              <div id="metric-adv" class="text-sm font-mono font-semibold mt-0.5">—</div>
+            </div>
+            <div class="bg-white dark:bg-[#0a0a0a] p-2.5">
+              <div class="text-[10px] font-mono text-neutral-500">Units Per Em</div>
+              <div id="metric-upm" class="text-sm font-mono font-semibold mt-0.5">—</div>
+            </div>
+            <div class="bg-white dark:bg-[#0a0a0a] p-2.5">
+              <div class="text-[10px] font-mono text-emerald-600 dark:text-emerald-400">LSB (x1)</div>
+              <div id="metric-lsb" class="text-sm font-mono font-semibold mt-0.5">—</div>
+            </div>
+            <div class="bg-white dark:bg-[#0a0a0a] p-2.5">
+              <div class="text-[10px] font-mono text-emerald-600 dark:text-emerald-400">RSB (Adv - x2)</div>
+              <div id="metric-rsb" class="text-sm font-mono font-semibold mt-0.5">—</div>
+            </div>
+            <div class="bg-white dark:bg-[#0a0a0a] p-2.5 col-span-2">
+              <div class="text-[10px] font-mono text-neutral-500">Bounding Box (x1, y1, x2, y2)</div>
+              <div id="metric-bbox" class="text-xs font-mono font-medium mt-0.5">—</div>
+            </div>
+          </div>
+
+          <!-- Display Toggles -->
+          <div class="flex flex-wrap items-center gap-4 text-xs font-mono shrink-0">
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input id="toggle-h-lines" type="checkbox" checked onchange="renderInspectorCanvas()" class="accent-black dark:accent-white w-3.5 h-3.5" />
+              <span>Metric Lines</span>
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input id="toggle-v-lines" type="checkbox" checked onchange="renderInspectorCanvas()" class="accent-black dark:accent-white w-3.5 h-3.5" />
+              <span>Bearings</span>
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input id="toggle-bbox" type="checkbox" onchange="renderInspectorCanvas()" class="accent-black dark:accent-white w-3.5 h-3.5" />
+              <span>BBox</span>
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input id="toggle-nodes" type="checkbox" onchange="renderInspectorCanvas()" class="accent-black dark:accent-white w-3.5 h-3.5" />
+              <span>Nodes</span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // STATE & CONFIGURATION
+    // =========================================================================
+    const DEFAULT_FONTS = {
+      sans: {
+        name: 'Noto Sans Regular',
+        url: 'https://cdn.jsdelivr.net/gh/openmaptiles/fonts/noto-sans/NotoSans-Regular.ttf'
+      },
+      serif: {
+        name: 'Noto Serif Regular',
+        url: 'https://cdn.jsdelivr.net/gh/jenskutilek/free-fonts/Noto/Noto%20Serif/TTF/NotoSerif-Regular.ttf'
+      }
+    };
+
+    let currentFont = null;
+    let currentStyle = 'sans';
+    let allGlyphs = [];
+    let filteredGlyphs = [];
+    let showGridMetrics = true;
+    let activeModalIndex = -1; // Index within filteredGlyphs
+
+    // Font-level metrics (with interactive override support)
+    // Font-level metrics
+    let fontMetrics = {
+      upm: 1000,
+      ascender: 800,
+      descender: -200,
+      capHeight: 700,
+      xHeight: 500
+    };
+
+    // IntersectionObserver for lazy-rendering glyph canvases in the grid
+    let cellObserver = null;
+
+    // =========================================================================
+    // INITIALIZATION & THEME
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      initTheme();
+      setupDragAndDrop();
+      setupKeyboardNav();
+      loadDefaultFont('sans');
+    });
+
+    function initTheme() {
+      const saved = localStorage.getItem('glyph-inspector-theme');
+      if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('glyph-inspector-theme', isDark ? 'dark' : 'light');
+      // Re-render visible grid cells and modal canvas to match new ink color
+      renderGrid();
+      if (activeModalIndex !== -1) renderInspectorCanvas();
+    }
+
+    function toggleGridMetrics() {
+      showGridMetrics = !showGridMetrics;
+      const btn = document.getElementById('btn-grid-metrics');
+      if (showGridMetrics) {
+        btn.classList.add('bg-black', 'text-white', 'dark:bg-white', 'dark:text-black');
+      } else {
+        btn.classList.remove('bg-black', 'text-white', 'dark:bg-white', 'dark:text-black');
+      }
+      renderGrid();
+    }
+
+    // =========================================================================
+    // FONT LOADING (DEFAULT & DRAG/DROP)
+    // =========================================================================
+    async function loadDefaultFont(style) {
+      currentStyle = style;
+      updateStyleSwitcherUI(style);
+      const fontInfo = DEFAULT_FONTS[style];
+      showStatus(`Loading ${fontInfo.name}...`);
+
+      try {
+        const response = await fetch(fontInfo.url);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const buffer = await response.arrayBuffer();
+        const font = opentype.parse(buffer);
+        processLoadedFont(font, fontInfo.name);
+        hideStatus();
+      } catch (err) {
+        console.error('Failed to load default font:', err);
+        showStatus(`Could not fetch ${fontInfo.name} (${err.message}). Please drop a local .ttf/.otf/.woff file.`);
+      }
+    }
+
+    function updateStyleSwitcherUI(style) {
+      const btnSans = document.getElementById('btn-sans');
+      const btnSerif = document.getElementById('btn-serif');
+      const activeClasses = ['bg-black', 'text-white', 'dark:bg-white', 'dark:text-black'];
+      const inactiveClasses = ['text-neutral-600', 'dark:text-neutral-400', 'hover:text-black', 'dark:hover:text-white'];
+
+      if (style === 'sans') {
+        btnSans.classList.add(...activeClasses);
+        btnSans.classList.remove(...inactiveClasses);
+        btnSerif.classList.remove(...activeClasses);
+        btnSerif.classList.add(...inactiveClasses);
+      } else if (style === 'serif') {
+        btnSerif.classList.add(...activeClasses);
+        btnSerif.classList.remove(...inactiveClasses);
+        btnSans.classList.remove(...activeClasses);
+        btnSans.classList.add(...inactiveClasses);
+      } else {
+        btnSans.classList.remove(...activeClasses);
+        btnSans.classList.add(...inactiveClasses);
+        btnSerif.classList.remove(...activeClasses);
+        btnSerif.classList.add(...inactiveClasses);
+      }
+    }
+
+    function setupDragAndDrop() {
+      const overlay = document.getElementById('drop-overlay');
+      let dragCounter = 0;
+
+      window.addEventListener('dragenter', (e) => {
+        e.preventDefault();
+        dragCounter++;
+        overlay.classList.remove('hidden');
+        overlay.classList.add('flex');
+      });
+
+      window.addEventListener('dragleave', (e) => {
+        e.preventDefault();
+        dragCounter--;
+        if (dragCounter <= 0) {
+          dragCounter = 0;
+          overlay.classList.add('hidden');
+          overlay.classList.remove('flex');
+        }
+      });
+
+      window.addEventListener('dragover', (e) => {
+        e.preventDefault();
+      });
+
+      window.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dragCounter = 0;
+        overlay.classList.add('hidden');
+        overlay.classList.remove('flex');
+        const file = e.dataTransfer?.files?.[0];
+        if (file) loadFontFile(file);
+      });
+    }
+
+    function handleFileSelect(event) {
+      const file = event.target.files?.[0];
+      if (file) loadFontFile(file);
+      event.target.value = '';
+    }
+
+    function loadFontFile(file) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const font = opentype.parse(e.target.result);
+          updateStyleSwitcherUI('custom');
+          processLoadedFont(font, file.name);
+          hideStatus();
+        } catch (err) {
+          console.error('Font parse error:', err);
+          showStatus(`Error parsing "${file.name}": ${err.message}`);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function showStatus(msg) {
+      const el = document.getElementById('status-banner');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    function hideStatus() {
+      document.getElementById('status-banner').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // FONT PROCESSING & METRICS EXTRACTION
+    // =========================================================================
+    function processLoadedFont(font, fallbackName) {
+      currentFont = font;
+
+      const familyName = font.names?.fontFamily?.en || fallbackName;
+      const styleName = font.names?.fontSubfamily?.en || '';
+      document.getElementById('font-title').textContent = `${familyName} ${styleName}`.trim();
+
+      // Extract font-wide metrics
+      const upm = font.unitsPerEm || 1000;
+      const ascender = font.ascender || Math.round(upm * 0.8);
+      const descender = font.descender || Math.round(upm * -0.2);
+      const os2 = font.tables?.os2;
+      const capHeight = os2?.sCapHeight || Math.round(ascender * 0.88);
+      const xHeight = os2?.sxHeight || Math.round(ascender * 0.65);
+
+      fontMetrics = { upm, ascender, descender, capHeight, xHeight };
+
+      document.getElementById('font-subtitle').textContent =
+        `UPM: ${upm} | Asc: ${ascender} | Cap: ${capHeight} | x-H: ${xHeight} | Desc: ${descender}`;
+
+      // Extract all glyphs
+      allGlyphs = [];
+      const numGlyphs = font.glyphs.length;
+      for (let i = 0; i < numGlyphs; i++) {
+        const glyph = font.glyphs.get(i);
+        allGlyphs.push({
+          index: i,
+          glyph: glyph,
+          unicode: glyph.unicode ?? null,
+          name: glyph.name || `.glyph${i}`
+        });
+      }
+
+      updateFontOverview(font, `${familyName} ${styleName}`.trim());
+      applyFilters();
+    }
+
+    function updateFontOverview(font, fullName) {
+      document.getElementById('overview-font-name').textContent = fullName;
+      const designer = font.names?.designer?.en || font.names?.manufacturer?.en || 'Unknown Designer';
+      const copyright = font.names?.copyright?.en || '';
+      document.getElementById('overview-font-meta').textContent = copyright ? `${designer} • ${copyright}` : designer;
+
+      const version = font.names?.version?.en || '1.0';
+      document.getElementById('overview-version').textContent = version;
+      document.getElementById('overview-upm').textContent = `UPM: ${fontMetrics.upm}`;
+
+      document.getElementById('overview-glyphs').textContent = allGlyphs.length;
+      document.getElementById('overview-asc').textContent = fontMetrics.ascender;
+      document.getElementById('overview-cap').textContent = fontMetrics.capHeight;
+      document.getElementById('overview-xh').textContent = fontMetrics.xHeight;
+      document.getElementById('overview-desc').textContent = fontMetrics.descender;
+
+      // Detect supported scripts/languages from Unicode codepoints
+      const scriptRanges = [
+        { name: 'Basic Latin', check: (u) => u >= 0x0041 && u <= 0x007A },
+        { name: 'Latin Extended', check: (u) => u >= 0x0080 && u <= 0x024F },
+        { name: 'Latin Pro', check: (u) => u >= 0x1E00 && u <= 0x1EFF },
+        { name: 'Greek', check: (u) => u >= 0x0370 && u <= 0x03FF },
+        { name: 'Cyrillic', check: (u) => u >= 0x0400 && u <= 0x04FF },
+        { name: 'Arabic', check: (u) => u >= 0x0600 && u <= 0x06FF },
+        { name: 'Hebrew', check: (u) => u >= 0x0590 && u <= 0x05FF },
+        { name: 'Devanagari', check: (u) => u >= 0x0900 && u <= 0x097F },
+        { name: 'CJK / Han', check: (u) => u >= 0x4E00 && u <= 0x9FFF },
+        { name: 'Currency & Math', check: (u) => (u >= 0x20A0 && u <= 0x20CF) || (u >= 0x2200 && u <= 0x22FF) }
+      ];
+
+      const detected = scriptRanges.filter((s) =>
+        allGlyphs.some((g) => g.unicode !== null && s.check(g.unicode))
+      );
+
+      document.getElementById('overview-langs-count').textContent = detected.length;
+      const listEl = document.getElementById('overview-scripts-list');
+      listEl.innerHTML = detected.length
+        ? detected.map((s) => `<span class="px-2 py-0.5 text-[11px] font-mono border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#0a0a0a]">${s.name}</span>`).join('')
+        : '<span class="text-xs font-mono text-neutral-400">No standard Unicode script blocks detected</span>';
+    }
+
+    // =========================================================================
+    // CHARACTER SET FILTERING & SEARCH
+    // =========================================================================
+    function applyFilters() {
+      const charset = document.getElementById('charset-filter').value;
+      const query = document.getElementById('search-input').value.trim().toLowerCase();
+
+      filteredGlyphs = allGlyphs.filter((item) => {
+        const u = item.unicode;
+
+        // Character set filter
+        if (charset !== 'all') {
+          if (u === null) return false;
+          switch (charset) {
+            case 'basic-latin':
+              if (u < 0x0020 || u > 0x007F) return false;
+              break;
+            case 'latin-ext':
+              if (u < 0x0080 || u > 0x024F) return false;
+              break;
+            case 'latin-pro':
+              if (!((u >= 0x0080 && u <= 0x024F) || (u >= 0x1E00 && u <= 0x1EFF))) return false;
+              break;
+            case 'cyrillic':
+              if (u < 0x0400 || u > 0x04FF) return false;
+              break;
+            case 'greek':
+              if (u < 0x0370 || u > 0x03FF) return false;
+              break;
+            case 'numbers':
+              if (!((u >= 0x0030 && u <= 0x0039) || (u >= 0x20A0 && u <= 0x20CF) || u === 0x0024 || u === 0x00A2 || u === 0x00A3 || u === 0x00A5)) return false;
+              break;
+            case 'punctuation':
+              if (!((u >= 0x0021 && u <= 0x002F) || (u >= 0x003A && u <= 0x0040) || (u >= 0x005B && u <= 0x0060) || (u >= 0x007B && u <= 0x007E) || (u >= 0x2000 && u <= 0x206F))) return false;
+              break;
+          }
+        }
+
+        // Search query filter
+        if (query) {
+          const hex = u !== null ? `u+${u.toString(16).padStart(4, '0')}` : '';
+          const char = u !== null ? String.fromCodePoint(u).toLowerCase() : '';
+          const name = item.name.toLowerCase();
+          if (!hex.includes(query) && !char.includes(query) && !name.includes(query)) {
+            return false;
+          }
+        }
+
+        return true;
+      });
+
+      document.getElementById('glyph-count-badge').textContent = `${filteredGlyphs.length} glyphs`;
+      renderGrid();
+    }
+
+    // =========================================================================
+    // SQUARE GRID RENDERING (LAZY-LOADED VIA INTERSECTION OBSERVER)
+    // =========================================================================
+    function renderGrid() {
+      const grid = document.getElementById('glyph-grid');
+      const emptyState = document.getElementById('empty-state');
+
+      if (cellObserver) cellObserver.disconnect();
+      grid.innerHTML = '';
+
+      if (filteredGlyphs.length === 0) {
+        emptyState.classList.remove('hidden');
+        return;
+      }
+      emptyState.classList.add('hidden');
+
+      const fragment = document.createDocumentFragment();
+      filteredGlyphs.forEach((item, idx) => {
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.className = 'glyph-cell border-r border-b border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-900 flex flex-col justify-between p-1.5 text-left focus:outline-none focus:ring-1 focus:ring-inset focus:ring-black dark:focus:ring-white';
+        cell.dataset.filteredIndex = idx;
+        cell.onclick = () => openModal(idx);
+
+        const hexLabel = item.unicode !== null
+          ? `U+${item.unicode.toString(16).toUpperCase().padStart(4, '0')}`
+          : `#${item.index}`;
+
+        cell.innerHTML = `
+          <div class="w-full flex items-center justify-between text-[9px] font-mono text-neutral-400 dark:text-neutral-500 leading-none">
+            <span>${hexLabel}</span>
+          </div>
+          <div class="flex-1 w-full flex items-center justify-center overflow-hidden my-0.5">
+            <canvas class="w-full h-full block"></canvas>
+          </div>
+          <div class="w-full text-[9px] font-mono text-neutral-500 dark:text-neutral-400 truncate leading-none">
+            ${escapeHtml(item.name)}
+          </div>
+        `;
+        fragment.appendChild(cell);
+      });
+
+      grid.appendChild(fragment);
+
+      // Lazy-render canvases as they scroll into view
+      cellObserver = new IntersectionObserver((entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            const cell = entry.target;
+            const idx = parseInt(cell.dataset.filteredIndex, 10);
+            const canvas = cell.querySelector('canvas');
+            if (canvas && !canvas.dataset.rendered) {
+              drawGridCellGlyph(canvas, filteredGlyphs[idx].glyph);
+              canvas.dataset.rendered = 'true';
+            }
+            cellObserver.unobserve(cell);
+          }
+        });
+      }, { rootMargin: '200px' });
+
+      grid.querySelectorAll('.glyph-cell').forEach((cell) => cellObserver.observe(cell));
+    }
+
+    function drawGridCellGlyph(canvas, glyph) {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const size = Math.max(rect.width, 64);
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = size * dpr;
+      canvas.height = size * dpr;
+
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const isDark = document.documentElement.classList.contains('dark');
+      const inkColor = isDark ? '#ffffff' : '#000000';
+
+      const { upm, ascender, descender, capHeight, xHeight } = fontMetrics;
+      const totalHeight = ascender - descender || upm;
+      const padding = size * 0.14;
+      const drawHeight = size - padding * 2;
+      const scale = drawHeight / totalHeight;
+
+      // Baseline Y in canvas coordinates
+      const baselineY = padding + ascender * scale;
+
+      // Draw subtle metric lines if enabled
+      if (showGridMetrics) {
+        ctx.lineWidth = 1;
+        const drawHLine = (yVal, color) => {
+          const y = Math.round(baselineY - yVal * scale) + 0.5;
+          ctx.strokeStyle = color;
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(size, y);
+          ctx.stroke();
+        };
+        drawHLine(0, isDark ? 'rgba(239,68,68,0.35)' : 'rgba(239,68,68,0.28)'); // Baseline
+        drawHLine(xHeight, isDark ? 'rgba(59,130,246,0.25)' : 'rgba(59,130,246,0.2)'); // x-Height
+        drawHLine(capHeight, isDark ? 'rgba(59,130,246,0.25)' : 'rgba(59,130,246,0.2)'); // Cap Height
+        drawHLine(ascender, isDark ? 'rgba(168,85,247,0.2)' : 'rgba(168,85,247,0.15)'); // Ascender
+      }
+
+      // Center glyph horizontally
+      const advWidth = (glyph.advanceWidth || upm * 0.5) * scale;
+      const startX = (size - advWidth) / 2;
+
+      const path = glyph.getPath(startX, baselineY, upm * scale);
+      path.fill = inkColor;
+      path.draw(ctx);
+    }
+
+    // =========================================================================
+    // FULL-WINDOW GLYPH INSPECTOR MODAL
+    // =========================================================================
+    function openModal(filteredIdx) {
+      activeModalIndex = filteredIdx;
+      const modal = document.getElementById('inspector-modal');
+      modal.classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+
+      updateModalData();
+      // Wait a frame for layout so canvas has non-zero dimensions
+      requestAnimationFrame(() => renderInspectorCanvas());
+    }
+
+    function closeModal() {
+      activeModalIndex = -1;
+      document.getElementById('inspector-modal').classList.add('hidden');
+      document.body.style.overflow = '';
+    }
+
+    function navigateModal(delta) {
+      if (activeModalIndex === -1 || filteredGlyphs.length === 0) return;
+      activeModalIndex = (activeModalIndex + delta + filteredGlyphs.length) % filteredGlyphs.length;
+      updateModalData();
+      renderInspectorCanvas();
+    }
+
+    function setupKeyboardNav() {
+      window.addEventListener('keydown', (e) => {
+        if (activeModalIndex === -1) return;
+        if (e.key === 'Escape') closeModal();
+        if (e.key === 'ArrowLeft') navigateModal(-1);
+        if (e.key === 'ArrowRight') navigateModal(1);
+      });
+
+      window.addEventListener('resize', () => {
+        if (activeModalIndex !== -1) renderInspectorCanvas();
+      });
+    }
+
+    function updateModalData() {
+      const item = filteredGlyphs[activeModalIndex];
+      const glyph = item.glyph;
+
+      const hex = item.unicode !== null
+        ? `U+${item.unicode.toString(16).toUpperCase().padStart(4, '0')}`
+        : 'NO UNICODE';
+      document.getElementById('modal-unicode').textContent = hex;
+      document.getElementById('modal-glyph-name').textContent = item.name;
+      document.getElementById('modal-glyph-index').textContent = `#${item.index}`;
+
+      const bbox = glyph.getBoundingBox();
+      const adv = glyph.advanceWidth ?? 0;
+      const hasBBox = isFinite(bbox.x1) && isFinite(bbox.x2) && (bbox.x2 - bbox.x1 > 0 || bbox.y2 - bbox.y1 > 0);
+      const lsb = hasBBox ? Math.round(bbox.x1) : 0;
+      const rsb = hasBBox ? Math.round(adv - bbox.x2) : Math.round(adv);
+
+      document.getElementById('metric-adv').textContent = Math.round(adv);
+      document.getElementById('metric-upm').textContent = fontMetrics.upm;
+      document.getElementById('metric-lsb').textContent = lsb;
+      document.getElementById('metric-rsb').textContent = rsb;
+      document.getElementById('metric-bbox').textContent = hasBBox
+        ? `${Math.round(bbox.x1)}, ${Math.round(bbox.y1)}, ${Math.round(bbox.x2)}, ${Math.round(bbox.y2)}`
+        : 'Empty';
+    }
+
+    function renderInspectorCanvas() {
+      if (activeModalIndex === -1) return;
+      const canvas = document.getElementById('inspector-canvas');
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const w = rect.width;
+      const h = rect.height;
+      const isDark = document.documentElement.classList.contains('dark');
+      const inkColor = isDark ? '#ffffff' : '#000000';
+
+      const glyph = filteredGlyphs[activeModalIndex].glyph;
+      const { upm, ascender, descender, capHeight, xHeight } = fontMetrics;
+
+      const totalHeight = Math.max(ascender - descender, upm * 0.5);
+      const paddingY = h * 0.16;
+      const scale = (h - paddingY * 2) / totalHeight;
+
+      const baselineY = paddingY + ascender * scale;
+      const advWidth = (glyph.advanceWidth || upm * 0.5) * scale;
+      const originX = (w - advWidth) / 2;
+
+      const showH = document.getElementById('toggle-h-lines').checked;
+      const showV = document.getElementById('toggle-v-lines').checked;
+      const showBBox = document.getElementById('toggle-bbox').checked;
+      const showNodes = document.getElementById('toggle-nodes').checked;
+
+      // 1. Horizontal Metric Lines
+      if (showH) {
+        const drawMetricLine = (val, label, color, dashed = false) => {
+          const y = Math.round(baselineY - val * scale) + 0.5;
+          ctx.save();
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1;
+          if (dashed) ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(w, y);
+          ctx.stroke();
+
+          ctx.fillStyle = color;
+          ctx.font = '10px "JetBrains Mono", monospace';
+          ctx.fillText(`${label} (${val})`, 12, y - 4);
+          ctx.restore();
+        };
+
+        drawMetricLine(ascender, 'Ascender', '#a855f7', true);
+        drawMetricLine(capHeight, 'Cap Height', '#3b82f6', true);
+        drawMetricLine(xHeight, 'x-Height', '#3b82f6', true);
+        drawMetricLine(0, 'Baseline', '#ef4444', false);
+        drawMetricLine(descender, 'Descender', '#a855f7', true);
+      }
+
+      // 2. Vertical Bearings (Origin, LSB, RSB, Advance Width)
+      const bbox = glyph.getBoundingBox();
+      const hasBBox = isFinite(bbox.x1) && isFinite(bbox.x2) && (bbox.x2 - bbox.x1 > 0 || bbox.y2 - bbox.y1 > 0);
+
+      if (showV) {
+        const drawVLine = (xPos, label, color, dashed = false) => {
+          const x = Math.round(xPos) + 0.5;
+          ctx.save();
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1;
+          if (dashed) ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, h);
+          ctx.stroke();
+
+          ctx.fillStyle = color;
+          ctx.font = '10px "JetBrains Mono", monospace';
+          ctx.fillText(label, x + 4, 16);
+          ctx.restore();
+        };
+
+        drawVLine(originX, 'x=0', '#10b981', false);
+        drawVLine(originX + advWidth, `Adv (${Math.round(glyph.advanceWidth || 0)})`, '#10b981', false);
+
+        if (hasBBox) {
+          drawVLine(originX + bbox.x1 * scale, `LSB (${Math.round(bbox.x1)})`, '#10b981', true);
+          drawVLine(originX + bbox.x2 * scale, `x2 (${Math.round(bbox.x2)})`, '#10b981', true);
+        }
+      }
+
+      // 3. Bounding Box
+      if (showBBox && hasBBox) {
+        const bx = originX + bbox.x1 * scale;
+        const by = baselineY - bbox.y2 * scale;
+        const bw = (bbox.x2 - bbox.x1) * scale;
+        const bh = (bbox.y2 - bbox.y1) * scale;
+        ctx.save();
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(bx, by, bw, bh);
+        ctx.restore();
+      }
+
+      // 4. Glyph Outline
+      const path = glyph.getPath(originX, baselineY, upm * scale);
+      path.fill = isDark ? 'rgba(255,255,255,0.92)' : 'rgba(0,0,0,0.92)';
+      path.draw(ctx);
+
+      // 5. Outline Nodes
+      if (showNodes && path.commands) {
+        ctx.save();
+        path.commands.forEach((cmd) => {
+          if (cmd.x !== undefined && cmd.y !== undefined) {
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(cmd.x - 2.5, cmd.y - 2.5, 5, 5);
+          }
+          if (cmd.x1 !== undefined && cmd.y1 !== undefined) {
+            ctx.fillStyle = '#3b82f6';
+            ctx.beginPath();
+            ctx.arc(cmd.x1, cmd.y1, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (cmd.x2 !== undefined && cmd.y2 !== undefined) {
+            ctx.fillStyle = '#3b82f6';
+            ctx.beginPath();
+            ctx.arc(cmd.x2, cmd.y2, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        });
+        ctx.restore();
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, (m) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+  </script>
+</body>
+</html>
