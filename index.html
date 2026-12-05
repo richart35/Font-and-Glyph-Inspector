@@ -549,38 +549,109 @@
     function processLoadedFont(font, fallbackName) {
       currentFont = font;
 
-      const familyName = font.names?.fontFamily?.en || fallbackName;
-      const styleName = font.names?.fontSubfamily?.en || '';
-      document.getElementById('font-title').textContent = `${familyName} ${styleName}`.trim();
+      const familyName = font.names?.fontFamily?.en || font.names?.fullName?.en || fallbackName || 'Untitled Font';
+      const subFamily = font.names?.fontSubfamily?.en || '';
+      const fullName = subFamily && !familyName.toLowerCase().includes(subFamily.toLowerCase())
+        ? `${familyName} ${subFamily}`
+        : familyName;
 
-      // Extract font-wide metrics
       const upm = font.unitsPerEm || 1000;
-      const ascender = font.ascender || Math.round(upm * 0.8);
-      const descender = font.descender || Math.round(upm * -0.2);
-      const os2 = font.tables?.os2;
-      const capHeight = os2?.sCapHeight || Math.round(ascender * 0.88);
-      const xHeight = os2?.sxHeight || Math.round(ascender * 0.65);
+      const ascender = font.ascender ?? font.tables?.hhea?.ascender ?? Math.round(upm * 0.8);
+      const descender = font.descender ?? font.tables?.hhea?.descender ?? -Math.round(upm * 0.2);
 
-      fontMetrics = { upm, ascender, descender, capHeight, xHeight };
+      // Extract Cap Height and x-Height from OS/2 table if present, with sensible fallbacks
+      const os2 = font.tables?.os2 || {};
+      const capHeight = os2.sCapHeight && os2.sCapHeight > 0 ? os2.sCapHeight : Math.round(ascender * 0.88);
+      const xHeight = os2.sxHeight && os2.sxHeight > 0 ? os2.sxHeight : Math.round(ascender * 0.65);
 
-      document.getElementById('font-subtitle').textContent =
-        `UPM: ${upm} | Asc: ${ascender} | Cap: ${capHeight} | x-H: ${xHeight} | Desc: ${descender}`;
+      fontMetrics = {
+        upm,
+        ascender,
+        descender,
+        capHeight,
+        xHeight
+      };
 
       // Extract all glyphs
+      const glyphCount = font.glyphs?.length || 0;
       allGlyphs = [];
-      const numGlyphs = font.glyphs.length;
-      for (let i = 0; i < numGlyphs; i++) {
+      for (let i = 0; i < glyphCount; i++) {
         const glyph = font.glyphs.get(i);
+        const unicode = glyph.unicode ?? (Array.isArray(glyph.unicodes) && glyph.unicodes.length > 0 ? glyph.unicodes[0] : null);
+        const name = getGlyphDisplayName(glyph, i);
         allGlyphs.push({
           index: i,
-          glyph: glyph,
-          unicode: glyph.unicode ?? null,
-          name: glyph.name || `.glyph${i}`
+          glyph,
+          unicode,
+          name
         });
       }
 
-      updateFontOverview(font, `${familyName} ${styleName}`.trim());
+      // Update header & overview
+      document.getElementById('font-title').textContent = fullName;
+      document.getElementById('font-subtitle').textContent =
+        `UPM: ${upm} | Asc: ${ascender} | Cap: ${capHeight} | x-Ht: ${xHeight} | Desc: ${descender}`;
+
+      updateFontOverview(font, fullName);
       applyFilters();
+    }
+
+    const UNICODE_PUNCT_NAMES = {
+      0x0020: 'space', 0x0021: 'exclam', 0x0022: 'quotedbl', 0x0023: 'numbersign',
+      0x0024: 'dollar', 0x0025: 'percent', 0x0026: 'ampersand', 0x0027: 'quotesingle',
+      0x0028: 'parenleft', 0x0029: 'parenright', 0x002A: 'asterisk', 0x002B: 'plus',
+      0x002C: 'comma', 0x002D: 'hyphen', 0x002E: 'period', 0x002F: 'slash',
+      0x0030: 'zero', 0x0031: 'one', 0x0032: 'two', 0x0033: 'three', 0x0034: 'four',
+      0x0035: 'five', 0x0036: 'six', 0x0037: 'seven', 0x0038: 'eight', 0x0039: 'nine',
+      0x003A: 'colon', 0x003B: 'semicolon', 0x003C: 'less', 0x003D: 'equal',
+      0x003E: 'greater', 0x003F: 'question', 0x0040: 'at', 0x005B: 'bracketleft',
+      0x005C: 'backslash', 0x005D: 'bracketright', 0x005E: 'asciicircum',
+      0x005F: 'underscore', 0x0060: 'grave', 0x007B: 'braceleft', 0x007C: 'bar',
+      0x007D: 'braceright', 0x007E: 'asciitilde', 0x00A0: 'nbspace',
+      0x00C6: 'AE', 0x00E6: 'ae', 0x00D8: 'Oslash', 0x00F8: 'oslash',
+      0x00DF: 'germandbls', 0x0141: 'Lslash', 0x0142: 'lslash',
+      0x0152: 'OE', 0x0153: 'oe', 0x20AC: 'Euro'
+    };
+
+    const COMBINING_DIACRITICS = {
+      0x0300: 'grave', 0x0301: 'acute', 0x0302: 'circumflex', 0x0303: 'tilde',
+      0x0304: 'macron', 0x0306: 'breve', 0x0307: 'dotaccent', 0x0308: 'dieresis',
+      0x030A: 'ring', 0x030B: 'hungarumlaut', 0x030C: 'caron',
+      0x0327: 'cedilla', 0x0328: 'ogonek'
+    };
+
+    function getGlyphDisplayName(glyph, index) {
+      const rawName = glyph.name || '';
+      const isGeneric = !rawName || /^\.?glyph\d+$/i.test(rawName);
+      if (!isGeneric) {
+        return rawName;
+      }
+      const u = glyph.unicode;
+      if (u !== null && u !== undefined) {
+        if (UNICODE_PUNCT_NAMES[u]) return UNICODE_PUNCT_NAMES[u];
+        if ((u >= 0x0041 && u <= 0x005A) || (u >= 0x0061 && u <= 0x007A)) {
+          return String.fromCodePoint(u);
+        }
+        try {
+          const ch = String.fromCodePoint(u);
+          const nfd = ch.normalize('NFD');
+          if (nfd.length >= 2) {
+            const base = nfd[0];
+            const accents = [];
+            for (let i = 1; i < nfd.length; i++) {
+              const markName = COMBINING_DIACRITICS[nfd.codePointAt(i)];
+              if (markName) accents.push(markName);
+            }
+            if (accents.length > 0 && /^[A-Za-z]$/.test(base)) {
+              return base + accents.join('');
+            }
+          }
+          if (u > 0x0020 && u !== 0x007F) return ch;
+        } catch (e) {
+          // fallback
+        }
+      }
+      return rawName || `.glyph${index}`;
     }
 
     function updateFontOverview(font, fullName) {
