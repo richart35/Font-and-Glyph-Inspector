@@ -67,13 +67,28 @@
 
       <!-- Controls -->
       <div class="flex flex-wrap items-center gap-2">
-        <!-- Style Switcher: Sans & Serif only (+ Your Font when uploaded) -->
-        <div class="flex items-center border border-neutral-200 dark:border-neutral-800 p-0.5 bg-neutral-50 dark:bg-neutral-900/50">
+        <!-- Style Switcher: Major Typographic Styles (+ Your Font when uploaded) -->
+        <div class="flex flex-wrap items-center border border-neutral-200 dark:border-neutral-800 p-0.5 bg-neutral-50 dark:bg-neutral-900/50">
           <button id="btn-style-sans" onclick="loadDefaultFont('sans')" class="h-7 px-2.5 text-xs font-medium transition-colors bg-black text-white dark:bg-white dark:text-black">
             Sans
           </button>
           <button id="btn-style-serif" onclick="loadDefaultFont('serif')" class="h-7 px-2.5 text-xs font-medium transition-colors text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white">
             Serif
+          </button>
+          <button id="btn-style-oldstyle" onclick="loadDefaultFont('oldstyle')" class="h-7 px-2.5 text-xs font-medium transition-colors text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white">
+            Old Style
+          </button>
+          <button id="btn-style-slab" onclick="loadDefaultFont('slab')" class="h-7 px-2.5 text-xs font-medium transition-colors text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white">
+            Slab Serif
+          </button>
+          <button id="btn-style-didone" onclick="loadDefaultFont('didone')" class="h-7 px-2.5 text-xs font-medium transition-colors text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white">
+            Didone
+          </button>
+          <button id="btn-style-blackletter" onclick="loadDefaultFont('blackletter')" class="h-7 px-2.5 text-xs font-medium transition-colors text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white">
+            Blackletter
+          </button>
+          <button id="btn-style-display" onclick="loadDefaultFont('display')" class="h-7 px-2.5 text-xs font-medium transition-colors text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white">
+            Display
           </button>
           <button id="btn-style-custom" onclick="selectCustomFont()" class="hidden h-7 px-2.5 text-xs font-medium transition-colors items-center gap-1.5 border-l border-neutral-200 dark:border-neutral-800 ml-0.5">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
@@ -345,6 +360,26 @@
       serif: {
         name: 'Noto Serif',
         url: 'https://cdn.jsdelivr.net/gh/notofonts/noto-fonts@main/hinted/ttf/NotoSerif/NotoSerif-Regular.ttf'
+      },
+      oldstyle: {
+        name: 'EB Garamond',
+        url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/ebgaramond/EBGaramond%5Bwght%5D.ttf'
+      },
+      slab: {
+        name: 'Arvo',
+        url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/arvo/Arvo-Regular.ttf'
+      },
+      didone: {
+        name: 'Bodoni Moda',
+        url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/bodonimoda/BodoniModa%5Bopsz%2Cwght%5D.ttf'
+      },
+      blackletter: {
+        name: 'UnifrakturMaguntia',
+        url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/unifrakturmaguntia/UnifrakturMaguntia-Regular.ttf'
+      },
+      display: {
+        name: 'Abril Fatface',
+        url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/abrilfatface/AbrilFatface-Regular.ttf'
       }
     };
 
@@ -485,7 +520,7 @@
     }
 
     function updateStyleSwitcherUI(activeKey) {
-      ['sans', 'serif'].forEach((key) => {
+      ['sans', 'serif', 'oldstyle', 'slab', 'didone', 'blackletter', 'display'].forEach((key) => {
         const btn = document.getElementById(`btn-style-${key}`);
         if (!btn) return;
         if (key === activeKey) {
