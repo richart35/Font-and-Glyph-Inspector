@@ -451,6 +451,10 @@
     let isPanning = false;
     let panStartX = 0;
     let panStartY = 0;
+    let panMoved = false;
+    let inspectorGlyphRects = [];
+    let hoveredInspectorGlyphIdx = -1;
+    let selectedInspectorGlyphIdx = -1;
 
     // =========================================================================
     // INITIALIZATION
@@ -958,6 +962,8 @@
     function openModal(filteredIdx) {
       activeModalIndex = filteredIdx;
       modalMultiGlyphs = null;
+      hoveredInspectorGlyphIdx = -1;
+      selectedInspectorGlyphIdx = -1;
       document.getElementById('modal-text-input').value = '';
       document.getElementById('btn-clear-modal-text').classList.add('hidden');
       hideModalSuggestions();
@@ -969,6 +975,8 @@
     function openModalDirect(item) {
       activeModalIndex = 0;
       modalMultiGlyphs = null;
+      hoveredInspectorGlyphIdx = -1;
+      selectedInspectorGlyphIdx = -1;
       document.getElementById('modal-text-input').value = '';
       document.getElementById('btn-clear-modal-text').classList.add('hidden');
       hideModalSuggestions();
@@ -980,6 +988,8 @@
       if (pinnedGlyphs.length === 0) return;
       activeModalIndex = 0;
       modalMultiGlyphs = [...pinnedGlyphs];
+      hoveredInspectorGlyphIdx = -1;
+      selectedInspectorGlyphIdx = 0;
       const str = pinnedGlyphs.map((g) => g.char || '').join('');
       document.getElementById('modal-text-input').value = str;
       document.getElementById('btn-clear-modal-text').classList.remove('hidden');
@@ -1001,6 +1011,12 @@
         ? `U+${item.unicode.toString(16).toUpperCase().padStart(4, '0')}`
         : `Index #${item.index}`;
 
+      updateInspectorMetricsPanel(item);
+      resetInspectorView();
+    }
+
+    function updateInspectorMetricsPanel(item) {
+      if (!item || !item.glyph) return;
       const g = item.glyph;
       const bbox = g.getBoundingBox();
       const adv = g.advanceWidth || 0;
@@ -1014,9 +1030,7 @@
       document.getElementById('info-rsb').textContent = isFinite(rsb) ? rsb : '0';
       document.getElementById('info-bbox-w').textContent = isFinite(bboxW) ? bboxW : '0';
       document.getElementById('info-bbox-h').textContent = isFinite(bboxH) ? bboxH : '0';
-      document.getElementById('info-index').textContent = `#${item.index}`;
-
-      resetInspectorView();
+      document.getElementById('info-index').textContent = `#${item.index} · ${item.name}`;
     }
 
     function onModalTextInput() {
@@ -1055,7 +1069,10 @@
         });
       }
       modalMultiGlyphs = glyphs;
+      hoveredInspectorGlyphIdx = -1;
+      selectedInspectorGlyphIdx = 0;
       updateModalHeaderForMulti(glyphs);
+      if (glyphs.length > 0) updateInspectorMetricsPanel(glyphs[0]);
       renderInspectorCanvas();
     }
 
@@ -1183,13 +1200,8 @@
       document.getElementById('modal-glyph-name').textContent = `${glyphs.length} Glyphs`;
       document.getElementById('modal-font-name').textContent = currentFontName;
       document.getElementById('modal-glyph-unicode').textContent = 'Multi-Glyph Comparison';
-    }
-
-    function pinCurrentModalGlyph() {
-      if (modalMultiGlyphs && modalMultiGlyphs.length > 0) {
-        modalMultiGlyphs.forEach((g) => pinGlyphByIndex(g.index));
-      } else if (filteredGlyphs[activeModalIndex]) {
-        pinGlyphByIndex(filteredGlyphs[activeModalIndex].index);
+      if (glyphs.length > 0 && selectedInspectorGlyphIdx === -1) {
+        updateInspectorMetricsPanel(glyphs[0]);
       }
     }
 
@@ -1256,18 +1268,66 @@
 
       canvas.addEventListener('mousedown', (e) => {
         isPanning = true;
+        panMoved = false;
         panStartX = e.clientX - inspectorPanX;
         panStartY = e.clientY - inspectorPanY;
       });
 
+      canvas.addEventListener('mousemove', (e) => {
+        if (isPanning || activeModalIndex === -1) return;
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const hitIdx = inspectorGlyphRects.findIndex((r) => mx >= r.x1 && mx <= r.x2);
+        if (hitIdx !== hoveredInspectorGlyphIdx) {
+          hoveredInspectorGlyphIdx = hitIdx;
+          if (hitIdx !== -1) {
+            updateInspectorMetricsPanel(inspectorGlyphRects[hitIdx].item);
+          } else {
+            const fallbackIdx = selectedInspectorGlyphIdx >= 0 && selectedInspectorGlyphIdx < inspectorGlyphRects.length
+              ? selectedInspectorGlyphIdx
+              : 0;
+            if (inspectorGlyphRects[fallbackIdx]) {
+              updateInspectorMetricsPanel(inspectorGlyphRects[fallbackIdx].item);
+            }
+          }
+          renderInspectorCanvas();
+        }
+      });
+
+      canvas.addEventListener('mouseleave', () => {
+        if (hoveredInspectorGlyphIdx !== -1) {
+          hoveredInspectorGlyphIdx = -1;
+          const fallbackIdx = selectedInspectorGlyphIdx >= 0 && selectedInspectorGlyphIdx < inspectorGlyphRects.length
+            ? selectedInspectorGlyphIdx
+            : 0;
+          if (inspectorGlyphRects[fallbackIdx]) {
+            updateInspectorMetricsPanel(inspectorGlyphRects[fallbackIdx].item);
+          }
+          renderInspectorCanvas();
+        }
+      });
+
       window.addEventListener('mousemove', (e) => {
         if (!isPanning) return;
+        const dx = (e.clientX - panStartX) - inspectorPanX;
+        const dy = (e.clientY - panStartY) - inspectorPanY;
+        if (Math.abs(dx) > 2 || Math.abs(dy) > 2) panMoved = true;
         inspectorPanX = e.clientX - panStartX;
         inspectorPanY = e.clientY - panStartY;
         renderInspectorCanvas();
       });
 
-      window.addEventListener('mouseup', () => {
+      window.addEventListener('mouseup', (e) => {
+        if (isPanning && !panMoved && activeModalIndex !== -1 && e.target === canvas) {
+          const rect = canvas.getBoundingClientRect();
+          const mx = e.clientX - rect.left;
+          const hitIdx = inspectorGlyphRects.findIndex((r) => mx >= r.x1 && mx <= r.x2);
+          if (hitIdx !== -1) {
+            selectedInspectorGlyphIdx = hitIdx;
+            updateInspectorMetricsPanel(inspectorGlyphRects[hitIdx].item);
+            renderInspectorCanvas();
+          }
+        }
         isPanning = false;
       });
 
@@ -1357,6 +1417,7 @@
       const totalAdv = glyphsToDraw.reduce((sum, item) => sum + (item.glyph.advanceWidth || 0), 0) * scale;
       let cursorX = (w - totalAdv) / 2 + inspectorPanX;
       const baselineY = h * 0.68 + inspectorPanY;
+      inspectorGlyphRects = [];
 
       if (showMetrics) {
         ctx.lineWidth = 1;
@@ -1382,6 +1443,12 @@
       glyphsToDraw.forEach((item, idx) => {
         const g = item.glyph;
         const advW = (g.advanceWidth || 0) * scale;
+        inspectorGlyphRects.push({ item, x1: cursorX, x2: cursorX + advW });
+
+        if (idx === hoveredInspectorGlyphIdx) {
+          ctx.fillStyle = isDark ? 'rgba(255, 255, 255, 0.04)' : 'rgba(0, 0, 0, 0.035)';
+          ctx.fillRect(cursorX, 0, advW, h);
+        }
 
         if (showBearings) {
           ctx.strokeStyle = 'rgba(245, 158, 11, 0.6)';
