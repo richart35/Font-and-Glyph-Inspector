@@ -84,9 +84,6 @@
           <button id="btn-style-didone" onclick="loadDefaultFont('didone')" class="h-7 px-2.5 text-xs font-medium transition-colors text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white">
             Didone
           </button>
-          <button id="btn-style-blackletter" onclick="loadDefaultFont('blackletter')" class="h-7 px-2.5 text-xs font-medium transition-colors text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white">
-            Blackletter
-          </button>
           <button id="btn-style-display" onclick="loadDefaultFont('display')" class="h-7 px-2.5 text-xs font-medium transition-colors text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white">
             Display
           </button>
@@ -119,7 +116,7 @@
 
         <!-- Search Input -->
         <div class="relative">
-          <input id="search-input" type="text" oninput="applyFilters()" placeholder="Search A, Acaron, 0041..." class="h-8 w-44 sm:w-52 px-2.5 text-xs font-mono bg-white dark:bg-[#0C1618] border border-neutral-200 dark:border-neutral-800 focus:outline-none focus:border-black dark:focus:border-white" />
+          <input id="search-input" type="text" oninput="applyFilters()" placeholder="Search A, caron, U+0041, #12..." class="h-8 w-48 sm:w-56 px-2.5 text-xs font-mono bg-white dark:bg-[#0C1618] border border-neutral-200 dark:border-neutral-800 focus:outline-none focus:border-black dark:focus:border-white" />
         </div>
 
         <!-- Upload Font Button -->
@@ -225,8 +222,52 @@
     </div>
   </section>
 
-  <!-- Main Glyph Grid -->
-  <main class="max-w-[1600px] mx-auto px-4 sm:px-6 py-6">
+  <!-- Main Glyph Grid & Memory Slide -->
+  <main class="max-w-[1600px] mx-auto px-4 sm:px-6 py-6 space-y-5">
+    <!-- Pinned / Memory Slide (up to 20 glyphs, single row) -->
+    <section id="pinned-tray-section" class="border border-neutral-200 dark:border-neutral-800 p-3 bg-neutral-50/60 dark:bg-neutral-900/30">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <div class="flex items-center gap-2 text-xs font-mono">
+          <span class="font-semibold uppercase tracking-wider text-neutral-700 dark:text-neutral-200">Memory Slide</span>
+          <span id="pinned-count-label" class="text-neutral-500">(0 / 20)</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-inspect-pinned" onclick="openModalWithPinned()" class="hidden h-7 px-2.5 text-[11px] font-mono border border-black dark:border-white bg-black text-white dark:bg-white dark:text-black hover:opacity-85 transition-opacity">
+            Inspect Pinned Together
+          </button>
+          <button id="btn-clear-pinned" onclick="clearPinnedGlyphs()" class="hidden h-7 px-2 text-[11px] font-mono border border-neutral-300 dark:border-neutral-700 text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white transition-colors">
+            Clear
+          </button>
+        </div>
+      </div>
+      <div id="pinned-tray" class="flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 min-h-[44px]">
+        <span class="text-xs font-mono text-neutral-400">Click + on any glyph card below to save it here (up to 20 glyphs).</span>
+      </div>
+    </section>
+
+    <!-- History Toggle & Slide -->
+    <div class="flex items-center justify-between">
+      <button id="btn-toggle-history" onclick="toggleHistoryTray()" class="h-7 px-3 text-xs font-mono border border-neutral-200 dark:border-neutral-800 hover:border-black dark:hover:border-white bg-white dark:bg-[#0C1618] transition-colors flex items-center gap-2">
+        <span>History</span>
+        <span id="history-count-label" class="text-neutral-500">(0)</span>
+      </button>
+    </div>
+
+    <section id="history-tray-section" class="hidden border border-neutral-200 dark:border-neutral-800 p-3 bg-neutral-50/60 dark:bg-neutral-900/30">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <div class="flex items-center gap-2 text-xs font-mono">
+          <span class="font-semibold uppercase tracking-wider text-neutral-700 dark:text-neutral-200">Checked History</span>
+          <span id="history-tray-count" class="text-neutral-500">(0)</span>
+        </div>
+        <button id="btn-clear-history" onclick="clearHistoryGlyphs()" class="hidden h-7 px-2 text-[11px] font-mono border border-neutral-300 dark:border-neutral-700 text-neutral-600 dark:text-neutral-400 hover:text-black dark:hover:text-white transition-colors">
+          Clear
+        </button>
+      </div>
+      <div id="history-tray" class="flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 min-h-[44px]">
+        <span class="text-xs font-mono text-neutral-400">No glyphs checked yet. Click any glyph to inspect it.</span>
+      </div>
+    </section>
+
     <div id="glyph-grid" class="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-7 lg:grid-cols-9 xl:grid-cols-11 gap-2.5">
       <!-- Glyph cards rendered here -->
     </div>
@@ -243,7 +284,7 @@
   <!-- Full-Window Glyph Inspector Modal -->
   <div id="inspector-modal" class="hidden fixed inset-0 z-40 bg-white dark:bg-[#0C1618] flex flex-col">
     <!-- Modal Header -->
-    <div class="flex items-center justify-between px-4 sm:px-6 py-3 border-b border-neutral-200 dark:border-neutral-800 shrink-0 gap-3">
+    <div class="flex flex-wrap items-center justify-between px-4 sm:px-6 py-3 border-b border-neutral-200 dark:border-neutral-800 shrink-0 gap-3">
       <div class="flex items-center gap-3 min-w-0">
         <span id="modal-glyph-char" class="text-2xl font-serif leading-none">A</span>
         <div class="truncate">
@@ -255,7 +296,16 @@
         </div>
       </div>
 
+      <!-- Multi-Glyph / Text Input -->
+      <div class="flex items-center gap-1.5 flex-1 max-w-md min-w-[200px]">
+        <input id="modal-text-input" type="text" oninput="onModalTextInput()" placeholder="Type text to compare (e.g. AV, To, HHAVAH)..." class="h-8 w-full px-2.5 text-xs font-mono bg-white dark:bg-[#0C1618] border border-neutral-200 dark:border-neutral-800 focus:outline-none focus:border-black dark:focus:border-white" />
+        <button id="btn-clear-modal-text" onclick="clearModalText()" title="Back to single glyph" class="hidden h-8 px-2 text-xs font-mono border border-neutral-200 dark:border-neutral-800 hover:border-black dark:hover:border-white">✕</button>
+      </div>
+
       <div class="flex items-center gap-2 shrink-0">
+        <button id="btn-modal-pin" onclick="pinCurrentModalGlyph()" title="Pin glyph to Memory Slide" class="h-8 px-2.5 border border-neutral-200 dark:border-neutral-800 hover:border-black dark:hover:border-white text-xs font-mono transition-colors">
+          + Pin
+        </button>
         <button id="btn-outline-mode" onclick="toggleOutlineMode()" title="Switch between Solid and Outline + Nodes" class="h-8 px-2.5 border border-neutral-200 dark:border-neutral-800 hover:border-black dark:hover:border-white text-xs font-mono flex items-center gap-1.5 transition-colors">
           <span>Outline + Nodes</span>
         </button>
@@ -373,10 +423,6 @@
         name: 'Bodoni Moda',
         url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/bodonimoda/BodoniModa%5Bopsz%2Cwght%5D.ttf'
       },
-      blackletter: {
-        name: 'UnifrakturMaguntia',
-        url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/unifrakturmaguntia/UnifrakturMaguntia-Regular.ttf'
-      },
       display: {
         name: 'Abril Fatface',
         url: 'https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/abrilfatface/AbrilFatface-Regular.ttf'
@@ -389,7 +435,10 @@
     let customFontData = null; // { font, name }
     let allGlyphs = [];
     let filteredGlyphs = [];
+    let pinnedGlyphs = []; // Up to 20 glyphs: [{ index, glyph, unicode, char, name }]
+    let historyGlyphs = []; // Checked glyphs history
     let activeModalIndex = -1;
+    let modalMultiGlyphs = null; // Array of glyph items when inspecting text/pinned
 
     let fontMetrics = {
       upm: 1000,
@@ -520,7 +569,7 @@
     }
 
     function updateStyleSwitcherUI(activeKey) {
-      ['sans', 'serif', 'oldstyle', 'slab', 'didone', 'blackletter', 'display'].forEach((key) => {
+      ['sans', 'serif', 'oldstyle', 'slab', 'didone', 'display'].forEach((key) => {
         const btn = document.getElementById(`btn-style-${key}`);
         if (!btn) return;
         if (key === activeKey) {
@@ -644,6 +693,11 @@
         const name = getGlyphDisplayName(g, u, i);
         allGlyphs.push({ index: i, glyph: g, unicode: u, char: ch, name });
       }
+      // Clear pinned & history glyphs when switching fonts
+      pinnedGlyphs = [];
+      historyGlyphs = [];
+      renderPinnedTray();
+      renderHistoryTray();
 
       updateFontOverview(font, family, subfamily);
       applyFilters();
@@ -686,7 +740,193 @@
     }
 
     // =========================================================================
-    // FILTERING & SEARCH
+    // PINNED / MEMORY SLIDE (UP TO 20 GLYPHS)
+    // =========================================================================
+    function pinGlyphByIndex(glyphIndex, event) {
+      if (event) event.stopPropagation();
+      const item = allGlyphs.find((g) => g.index === glyphIndex);
+      if (!item) return;
+      if (pinnedGlyphs.some((p) => p.index === glyphIndex)) return;
+      if (pinnedGlyphs.length >= 20) {
+        pinnedGlyphs.shift(); // Keep max 20
+      }
+      pinnedGlyphs.push(item);
+      renderPinnedTray();
+    }
+
+    function removePinnedGlyph(glyphIndex, event) {
+      if (event) event.stopPropagation();
+      pinnedGlyphs = pinnedGlyphs.filter((p) => p.index !== glyphIndex);
+      renderPinnedTray();
+    }
+
+    function clearPinnedGlyphs() {
+      pinnedGlyphs = [];
+      renderPinnedTray();
+    }
+
+    function renderPinnedTray() {
+      const tray = document.getElementById('pinned-tray');
+      const countLabel = document.getElementById('pinned-count-label');
+      const inspectBtn = document.getElementById('btn-inspect-pinned');
+      const clearBtn = document.getElementById('btn-clear-pinned');
+
+      countLabel.textContent = `(${pinnedGlyphs.length} / 20)`;
+
+      if (pinnedGlyphs.length === 0) {
+        inspectBtn.classList.add('hidden');
+        clearBtn.classList.add('hidden');
+        tray.innerHTML = '<span class="text-xs font-mono text-neutral-400">Click + on any glyph card below to save it here (up to 20 glyphs).</span>';
+        return;
+      }
+
+      inspectBtn.classList.remove('hidden');
+      clearBtn.classList.remove('hidden');
+      tray.innerHTML = '';
+
+      pinnedGlyphs.forEach((item) => {
+        const chip = document.createElement('div');
+        chip.className = 'shrink-0 flex items-center gap-1.5 px-2 py-1 border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#0C1618] text-xs font-mono cursor-pointer hover:border-black dark:hover:border-white transition-colors';
+        chip.onclick = () => {
+          const filteredIdx = filteredGlyphs.findIndex((g) => g.index === item.index);
+          if (filteredIdx !== -1) {
+            openModal(filteredIdx);
+          } else {
+            openModalSingleItem(item);
+          }
+        };
+
+        const miniCanvas = document.createElement('canvas');
+        miniCanvas.className = 'w-7 h-7 shrink-0 block';
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'max-w-[72px] truncate text-[11px]';
+        nameSpan.textContent = item.name;
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.title = 'Remove';
+        removeBtn.className = 'ml-1 text-neutral-400 hover:text-red-500 text-xs leading-none px-0.5';
+        removeBtn.textContent = '×';
+        removeBtn.onclick = (e) => removePinnedGlyph(item.index, e);
+
+        chip.appendChild(miniCanvas);
+        chip.appendChild(nameSpan);
+        chip.appendChild(removeBtn);
+        tray.appendChild(chip);
+
+        requestAnimationFrame(() => drawMiniGlyph(miniCanvas, item.glyph));
+      });
+    }
+
+    function drawMiniGlyph(canvas, glyph) {
+      const rect = canvas.getBoundingClientRect();
+      const w = rect.width || 28;
+      const h = rect.height || 28;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const isDark = document.documentElement.classList.contains('dark');
+      const totalHeight = fontMetrics.ascender - fontMetrics.descender;
+      const scale = (h * 0.78) / (totalHeight || 1000);
+      const baselineY = h * 0.5 + ((fontMetrics.ascender + fontMetrics.descender) / 2) * scale;
+      const advW = glyph.advanceWidth || 0;
+      const originX = (w - advW * scale) / 2;
+
+      const path = glyph.getPath(originX, baselineY, fontMetrics.upm * scale);
+      ctx.fillStyle = isDark ? '#f5f5f5' : '#111111';
+      path.fill = ctx.fillStyle;
+      path.draw(ctx);
+    }
+
+    function toggleHistoryTray() {
+      const section = document.getElementById('history-tray-section');
+      const btn = document.getElementById('btn-toggle-history');
+      const isHidden = section.classList.toggle('hidden');
+      if (!isHidden) {
+        btn.classList.add('bg-black', 'text-white', 'dark:bg-white', 'dark:text-black');
+        renderHistoryTray();
+      } else {
+        btn.classList.remove('bg-black', 'text-white', 'dark:bg-white', 'dark:text-black');
+      }
+    }
+
+    function addToHistory(item) {
+      if (!item) return;
+      historyGlyphs = historyGlyphs.filter((h) => h.index !== item.index);
+      historyGlyphs.unshift(item);
+      if (historyGlyphs.length > 50) historyGlyphs.pop();
+      renderHistoryTray();
+    }
+
+    function clearHistoryGlyphs() {
+      historyGlyphs = [];
+      renderHistoryTray();
+    }
+
+    function renderHistoryTray() {
+      const tray = document.getElementById('history-tray');
+      const btnCount = document.getElementById('history-count-label');
+      const trayCount = document.getElementById('history-tray-count');
+      const clearBtn = document.getElementById('btn-clear-history');
+
+      btnCount.textContent = `(${historyGlyphs.length})`;
+      trayCount.textContent = `(${historyGlyphs.length})`;
+
+      if (historyGlyphs.length === 0) {
+        clearBtn.classList.add('hidden');
+        tray.innerHTML = '<span class="text-xs font-mono text-neutral-400">No glyphs checked yet. Click any glyph to inspect it.</span>';
+        return;
+      }
+
+      clearBtn.classList.remove('hidden');
+      tray.innerHTML = '';
+
+      historyGlyphs.forEach((item) => {
+        const chip = document.createElement('div');
+        chip.className = 'shrink-0 flex items-center gap-1.5 px-2 py-1 border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#0C1618] text-xs font-mono cursor-pointer hover:border-black dark:hover:border-white transition-colors';
+        chip.onclick = () => {
+          const filteredIdx = filteredGlyphs.findIndex((g) => g.index === item.index);
+          if (filteredIdx !== -1) {
+            openModal(filteredIdx);
+          } else {
+            openModalSingleItem(item);
+          }
+        };
+
+        const miniCanvas = document.createElement('canvas');
+        miniCanvas.className = 'w-7 h-7 shrink-0 block';
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'max-w-[72px] truncate text-[11px]';
+        nameSpan.textContent = item.name;
+
+        chip.appendChild(miniCanvas);
+        chip.appendChild(nameSpan);
+        tray.appendChild(chip);
+
+        requestAnimationFrame(() => drawMiniGlyph(miniCanvas, item.glyph));
+      });
+    }
+
+    function openModalWithPinned() {
+      if (pinnedGlyphs.length === 0) return;
+      modalMultiGlyphs = [...pinnedGlyphs];
+      activeModalIndex = 0;
+      document.getElementById('modal-text-input').value = pinnedGlyphs.map((p) => p.char || '').join('');
+      document.getElementById('btn-clear-modal-text').classList.remove('hidden');
+      document.getElementById('inspector-modal').classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+      resetInspectorView(false);
+      updateModalData();
+      requestAnimationFrame(() => renderInspectorCanvas());
+    }
+
+    // =========================================================================
+    // FILTERING & CLEVER SEARCH
     // =========================================================================
     function selectAllGlyphs() {
       document.getElementById('charset-filter').value = 'all';
@@ -746,20 +986,26 @@
 
         if (searchRaw) {
           const hex = u !== null ? u.toString(16).toUpperCase().padStart(4, '0') : '';
+          const uPlus = hex ? `U+${hex}` : '';
+          const idxStr = `#${item.index}`;
+          const rawName = (item.glyph && item.glyph.name) ? item.glyph.name : '';
+
           if (searchRaw.length === 1) {
-            // Case-sensitive: 'A' matches 'A' and 'Acaron', not 'a'
+            // Case-sensitive for single char: 'A' matches 'A' and 'Acaron', not 'a'
             const matchesChar = item.char === searchRaw;
-            const matchesNameStart = item.name.startsWith(searchRaw);
+            const matchesNameStart = item.name.startsWith(searchRaw) || rawName.startsWith(searchRaw);
             if (!matchesChar && !matchesNameStart) return false;
           } else {
-            // Multi-char: exact name, prefix, or Unicode hex
-            const isHexQuery = /^[0-9A-Fa-f]{4,6}$/.test(searchRaw) || searchRaw.toUpperCase().startsWith('U+');
-            if (isHexQuery) {
-              const cleanHex = searchRaw.toUpperCase().replace(/^U\+/, '');
-              if (!hex.includes(cleanHex)) return false;
-            } else {
-              if (!item.name.includes(searchRaw) && item.char !== searchRaw) return false;
-            }
+            const qLower = searchRaw.toLowerCase();
+            const qUpper = searchRaw.toUpperCase();
+            const cleanHex = qUpper.replace(/^U\+/, '');
+
+            const matchesIndex = searchRaw.startsWith('#') && idxStr === searchRaw;
+            const matchesHex = hex && (/^[0-9A-F]{2,6}$/.test(cleanHex)) && (hex.includes(cleanHex) || uPlus.includes(qUpper));
+            const matchesName = item.name.toLowerCase().includes(qLower) || rawName.toLowerCase().includes(qLower);
+            const matchesChar = item.char === searchRaw;
+
+            if (!matchesIndex && !matchesHex && !matchesName && !matchesChar) return false;
           }
         }
 
@@ -791,10 +1037,18 @@
 
       for (let i = 0; i < maxRender; i++) {
         const item = filteredGlyphs[i];
-        const card = document.createElement('button');
-        card.type = 'button';
+        const card = document.createElement('div');
         card.onclick = () => openModal(i);
-        card.className = 'glyph-card group relative aspect-square border border-neutral-200 dark:border-neutral-800 hover:border-black dark:hover:border-white bg-white dark:bg-[#0C1618] flex flex-col justify-between p-1.5 text-left transition-colors focus:outline-none';
+        card.className = 'glyph-card group relative aspect-square border border-neutral-200 dark:border-neutral-800 hover:border-black dark:hover:border-white bg-white dark:bg-[#0C1618] flex flex-col justify-between p-1.5 text-left transition-colors cursor-pointer';
+
+        // Pin (+) button
+        const pinBtn = document.createElement('button');
+        pinBtn.type = 'button';
+        pinBtn.title = 'Pin to Memory Slide';
+        pinBtn.textContent = '+';
+        pinBtn.onclick = (e) => pinGlyphByIndex(item.index, e);
+        pinBtn.className = 'absolute top-1 right-1 z-10 w-5 h-5 flex items-center justify-center text-xs font-mono border border-neutral-200 dark:border-neutral-700 bg-white/90 dark:bg-[#0C1618]/90 text-neutral-500 hover:text-black dark:hover:text-white hover:border-black dark:hover:border-white opacity-0 group-hover:opacity-100 transition-opacity';
+        card.appendChild(pinBtn);
 
         const canvas = document.createElement('canvas');
         canvas.className = 'w-full flex-1 min-h-0 block';
@@ -873,7 +1127,11 @@
     // FULL-WINDOW GLYPH INSPECTOR MODAL
     // =========================================================================
     function openModal(filteredIdx) {
+      modalMultiGlyphs = null;
+      document.getElementById('modal-text-input').value = '';
+      document.getElementById('btn-clear-modal-text').classList.add('hidden');
       activeModalIndex = filteredIdx;
+      if (filteredGlyphs[filteredIdx]) addToHistory(filteredGlyphs[filteredIdx]);
       const modal = document.getElementById('inspector-modal');
       modal.classList.remove('hidden');
       document.body.style.overflow = 'hidden';
@@ -883,17 +1141,68 @@
       requestAnimationFrame(() => renderInspectorCanvas());
     }
 
+    function openModalSingleItem(item) {
+      modalMultiGlyphs = [item];
+      activeModalIndex = 0;
+      addToHistory(item);
+      document.getElementById('modal-text-input').value = '';
+      document.getElementById('btn-clear-modal-text').classList.add('hidden');
+      document.getElementById('inspector-modal').classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
+      resetInspectorView(false);
+      updateModalData();
+      requestAnimationFrame(() => renderInspectorCanvas());
+    }
+
     function closeModal() {
       activeModalIndex = -1;
+      modalMultiGlyphs = null;
       document.getElementById('inspector-modal').classList.add('hidden');
       document.body.style.overflow = '';
     }
 
     function navigateModal(delta) {
+      if (modalMultiGlyphs && modalMultiGlyphs.length > 1) return;
       if (filteredGlyphs.length === 0) return;
+      modalMultiGlyphs = null;
       activeModalIndex = (activeModalIndex + delta + filteredGlyphs.length) % filteredGlyphs.length;
+      if (filteredGlyphs[activeModalIndex]) addToHistory(filteredGlyphs[activeModalIndex]);
       updateModalData();
       renderInspectorCanvas();
+    }
+
+    function onModalTextInput() {
+      const val = document.getElementById('modal-text-input').value;
+      const clearBtn = document.getElementById('btn-clear-modal-text');
+      if (!val) {
+        modalMultiGlyphs = null;
+        clearBtn.classList.add('hidden');
+      } else {
+        clearBtn.classList.remove('hidden');
+        const items = [];
+        for (const ch of val) {
+          const g = currentFont.charToGlyph(ch);
+          const u = ch.codePointAt(0);
+          const found = allGlyphs.find((item) => item.index === g.index);
+          items.push(found || { index: g.index, glyph: g, unicode: u, char: ch, name: getGlyphDisplayName(g, u, g.index) });
+        }
+        modalMultiGlyphs = items;
+      }
+      updateModalData();
+      renderInspectorCanvas();
+    }
+
+    function clearModalText() {
+      document.getElementById('modal-text-input').value = '';
+      document.getElementById('btn-clear-modal-text').classList.add('hidden');
+      modalMultiGlyphs = null;
+      updateModalData();
+      renderInspectorCanvas();
+    }
+
+    function pinCurrentModalGlyph() {
+      const item = (modalMultiGlyphs && modalMultiGlyphs[0]) || filteredGlyphs[activeModalIndex];
+      if (item) pinGlyphByIndex(item.index);
     }
 
     function toggleOutlineMode() {
@@ -963,6 +1272,10 @@
     function setupKeyboardNav() {
       window.addEventListener('keydown', (e) => {
         if (activeModalIndex === -1) return;
+        if (document.activeElement === document.getElementById('modal-text-input')) {
+          if (e.key === 'Escape') closeModal();
+          return;
+        }
         if (e.key === 'Escape') closeModal();
         else if (e.key === 'ArrowLeft') navigateModal(-1);
         else if (e.key === 'ArrowRight') navigateModal(1);
@@ -970,9 +1283,27 @@
     }
 
     function updateModalData() {
-      const item = filteredGlyphs[activeModalIndex];
-      if (!item) return;
+      const items = modalMultiGlyphs || (filteredGlyphs[activeModalIndex] ? [filteredGlyphs[activeModalIndex]] : []);
+      if (items.length === 0) return;
 
+      if (items.length > 1) {
+        const textStr = items.map((i) => i.char || '□').join('');
+        const totalAdv = items.reduce((sum, i) => sum + (i.glyph.advanceWidth || 0), 0);
+        document.getElementById('modal-glyph-char').textContent = textStr.slice(0, 6);
+        document.getElementById('modal-glyph-name').textContent = `${items.length} Glyphs`;
+        document.getElementById('modal-font-name').textContent = currentFontName;
+        document.getElementById('modal-glyph-unicode').textContent = items.map((i) => i.name).join(' · ');
+
+        document.getElementById('info-advance').textContent = totalAdv;
+        document.getElementById('info-lsb').textContent = '—';
+        document.getElementById('info-rsb').textContent = '—';
+        document.getElementById('info-bbox-w').textContent = '—';
+        document.getElementById('info-bbox-h').textContent = '—';
+        document.getElementById('info-index').textContent = `${items.length} items`;
+        return;
+      }
+
+      const item = items[0];
       const g = item.glyph;
       const bbox = g.getBoundingBox();
       const adv = g.advanceWidth || 0;
@@ -997,8 +1328,8 @@
     }
 
     function renderInspectorCanvas() {
-      const item = filteredGlyphs[activeModalIndex];
-      if (!item) return;
+      const items = modalMultiGlyphs || (filteredGlyphs[activeModalIndex] ? [filteredGlyphs[activeModalIndex]] : []);
+      if (items.length === 0) return;
 
       const canvas = document.getElementById('inspector-canvas');
       const rect = canvas.getBoundingClientRect();
@@ -1017,10 +1348,21 @@
       const totalHeight = fontMetrics.ascender - fontMetrics.descender;
       const baseScale = (h * 0.62) / (totalHeight || 1000);
       const scale = baseScale * inspectorZoom;
-      const advW = item.glyph.advanceWidth || 0;
+
+      // Calculate total advance width including kerning
+      let totalAdv = 0;
+      const xOffsets = [];
+      for (let i = 0; i < items.length; i++) {
+        if (i > 0 && currentFont) {
+          const kern = currentFont.getKerningValue(items[i - 1].glyph, items[i].glyph) || 0;
+          totalAdv += kern;
+        }
+        xOffsets.push(totalAdv);
+        totalAdv += items[i].glyph.advanceWidth || 0;
+      }
 
       const baselineY = h * 0.5 + ((fontMetrics.ascender + fontMetrics.descender) / 2) * scale + inspectorPanY;
-      const originX = (w - advW * scale) / 2 + inspectorPanX;
+      const startX = (w - totalAdv * scale) / 2 + inspectorPanX;
 
       const showMetrics = document.getElementById('modal-show-metrics').checked;
       const showBearings = document.getElementById('modal-show-bearings').checked;
@@ -1050,68 +1392,74 @@
         });
       }
 
-      // Sidebearings (0.5px)
-      if (showBearings) {
-        ctx.strokeStyle = '#f59e0b';
-        ctx.lineWidth = 0.5;
-        [originX, originX + advW * scale].forEach((x) => {
-          ctx.beginPath();
-          ctx.moveTo(x, 0);
-          ctx.lineTo(x, h);
-          ctx.stroke();
-        });
-      }
+      // Render each glyph in sequence
+      items.forEach((item, idx) => {
+        const originX = startX + xOffsets[idx] * scale;
+        const advW = item.glyph.advanceWidth || 0;
 
-      // Bounding Box (0.5px)
-      if (showBbox) {
-        const bbox = item.glyph.getBoundingBox();
-        const bx = originX + bbox.x1 * scale;
-        const by = baselineY - bbox.y2 * scale;
-        const bw = (bbox.x2 - bbox.x1) * scale;
-        const bh = (bbox.y2 - bbox.y1) * scale;
-        ctx.save();
-        ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.35)';
-        ctx.lineWidth = 0.5;
-        ctx.setLineDash([4, 4]);
-        ctx.strokeRect(bx, by, bw, bh);
-        ctx.restore();
-      }
-
-      // Glyph Path
-      const path = item.glyph.getPath(originX, baselineY, fontMetrics.upm * scale);
-      if (inspectorOutlineMode) {
-        path.fill = null;
-        path.stroke = isDark ? '#f5f5f5' : '#111111';
-        path.strokeWidth = 0.75;
-      } else {
-        path.fill = isDark ? '#f5f5f5' : '#111111';
-        path.stroke = null;
-      }
-      path.draw(ctx);
-
-      // Bézier Nodes & Handles
-      if (showNodes) {
-        ctx.save();
-        path.commands.forEach((cmd) => {
-          if (cmd.x !== undefined && cmd.y !== undefined) {
-            ctx.fillStyle = cmd.type === 'M' ? '#10b981' : '#ef4444';
-            ctx.fillRect(cmd.x - 2.5, cmd.y - 2.5, 5, 5);
-          }
-          if (cmd.x1 !== undefined && cmd.y1 !== undefined) {
-            ctx.fillStyle = '#3b82f6';
+        // Sidebearings (0.5px)
+        if (showBearings) {
+          ctx.strokeStyle = '#f59e0b';
+          ctx.lineWidth = 0.5;
+          [originX, originX + advW * scale].forEach((x) => {
             ctx.beginPath();
-            ctx.arc(cmd.x1, cmd.y1, 2.5, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          if (cmd.x2 !== undefined && cmd.y2 !== undefined) {
-            ctx.fillStyle = '#3b82f6';
-            ctx.beginPath();
-            ctx.arc(cmd.x2, cmd.y2, 2.5, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        });
-        ctx.restore();
-      }
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, h);
+            ctx.stroke();
+          });
+        }
+
+        // Bounding Box (0.5px)
+        if (showBbox) {
+          const bbox = item.glyph.getBoundingBox();
+          const bx = originX + bbox.x1 * scale;
+          const by = baselineY - bbox.y2 * scale;
+          const bw = (bbox.x2 - bbox.x1) * scale;
+          const bh = (bbox.y2 - bbox.y1) * scale;
+          ctx.save();
+          ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.35)';
+          ctx.lineWidth = 0.5;
+          ctx.setLineDash([4, 4]);
+          ctx.strokeRect(bx, by, bw, bh);
+          ctx.restore();
+        }
+
+        // Glyph Path
+        const path = item.glyph.getPath(originX, baselineY, fontMetrics.upm * scale);
+        if (inspectorOutlineMode) {
+          path.fill = null;
+          path.stroke = isDark ? '#f5f5f5' : '#111111';
+          path.strokeWidth = 0.75;
+        } else {
+          path.fill = isDark ? '#f5f5f5' : '#111111';
+          path.stroke = null;
+        }
+        path.draw(ctx);
+
+        // Bézier Nodes & Handles
+        if (showNodes) {
+          ctx.save();
+          path.commands.forEach((cmd) => {
+            if (cmd.x !== undefined && cmd.y !== undefined) {
+              ctx.fillStyle = cmd.type === 'M' ? '#10b981' : '#ef4444';
+              ctx.fillRect(cmd.x - 2.5, cmd.y - 2.5, 5, 5);
+            }
+            if (cmd.x1 !== undefined && cmd.y1 !== undefined) {
+              ctx.fillStyle = '#3b82f6';
+              ctx.beginPath();
+              ctx.arc(cmd.x1, cmd.y1, 2.5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            if (cmd.x2 !== undefined && cmd.y2 !== undefined) {
+              ctx.fillStyle = '#3b82f6';
+              ctx.beginPath();
+              ctx.arc(cmd.x2, cmd.y2, 2.5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          });
+          ctx.restore();
+        }
+      });
     }
 
     function escapeHtml(str) {
